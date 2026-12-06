@@ -4,6 +4,8 @@ Premium navy and champagne-gold multi-page business management frontend. Built w
 
 ## Run locally
 
+For GitHub and Vercel deployment plus a one-command launcher for the local Slang-AI, WhatsApp, and Telegram processes, follow [README_DEPLOY.md](README_DEPLOY.md). The Vercel build publishes only the website frontend. The local bot processes still need this computer to be on and connected to the internet.
+
 Open the project directory in a terminal and start any static file server, for example:
 
 ```sh

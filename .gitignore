@@ -1,0 +1,23 @@
+# Local credentials
+.env
+.env.*
+!.env.example
+Slang-AI/.env
+telegram-bot/telegram-bot/.env
+whatsapp-bot/whatsapp-bot/.env
+
+# Local runtimes, sessions, logs, and caches
+**/node_modules/
+Slang-AI/.venv/
+Slang-AI/.venv*/
+Slang-AI/__pycache__/
+whatsapp-bot/whatsapp-bot/.wwebjs_auth/
+whatsapp-bot/whatsapp-bot/.wwebjs_cache/
+.run/
+logs/
+dist/
+
+# OS/editor files
+Thumbs.db
+.DS_Store
+.vscode/

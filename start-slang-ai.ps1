@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $serviceDir = Join-Path $PSScriptRoot 'Slang-AI'
-$python = Join-Path $serviceDir '.venv313\Scripts\python.exe'
+$python = Join-Path $serviceDir '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $python)) { $python = Join-Path $serviceDir '.venv313\Scripts\python.exe' }
 $healthUrl = 'http://127.0.0.1:8001/health'
 
 if (-not (Test-Path -LiteralPath $python)) {
