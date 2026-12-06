@@ -1,7 +1,9 @@
 """Small localhost HTTP bridge for the teammate's Slang-AI slang translator."""
 import json
+import hmac
 import os
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -12,26 +14,81 @@ ALLOWED_ORIGINS = {
     "http://localhost:8000",
 }
 message_clients = set()
+public_message_clients = set()
 message_clients_lock = threading.Lock()
 message_history = []
+public_message_history = []
+public_rate_lock = threading.Lock()
+public_rate_events = {}
+
+
+def public_demo_chat_ids():
+    return {item.strip().lower() for item in os.getenv("PUBLIC_DEMO_CHAT_IDS", "").split(",") if item.strip()}
 
 
 def publish_message(payload):
     body = json.dumps(payload, ensure_ascii=False)
+    demo_id = f"{payload.get('channel', '')}:{payload.get('chatId', '')}".lower()
     with message_clients_lock:
         message_history.append(body)
         del message_history[:-500]
-        clients = list(message_clients)
-    for client in clients:
+        local_clients = list(message_clients)
+        is_public_demo = demo_id in public_demo_chat_ids()
+        if is_public_demo:
+            public_message_history.append(body)
+            del public_message_history[:-500]
+        public_clients = list(public_message_clients) if is_public_demo else []
+    for client in local_clients:
         try:
             client.write(f"data: {body}\n\n".encode("utf-8"))
             client.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
             with message_clients_lock:
                 message_clients.discard(client)
+    for client in public_clients:
+        try:
+            client.write(f"data: {body}\n\n".encode("utf-8"))
+            client.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            with message_clients_lock:
+                public_message_clients.discard(client)
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _is_public_tunnel_request(self):
+        return bool(self.headers.get("CF-Connecting-IP"))
+
+    def _authorized(self):
+        expected = os.getenv("BRIDGE_SHARED_SECRET", "").strip()
+        supplied = self.headers.get("X-Bridge-Token", "").strip()
+        if expected and supplied and hmac.compare_digest(expected, supplied):
+            return True
+        if self._is_public_tunnel_request():
+            return False
+        return self.client_address[0] in {"127.0.0.1", "::1"}
+
+    def _allow_public_demo_conversation(self, conversation_id):
+        return str(conversation_id or "").strip().lower() in public_demo_chat_ids()
+
+    def _public_rate_limited(self, route):
+        if not self._is_public_tunnel_request():
+            return False
+        forwarded = self.headers.get("X-InnovateX-Client-IP", "").split(",", 1)[0].strip()
+        client = forwarded or self.headers.get("CF-Connecting-IP", "unknown")
+        now = time.monotonic()
+        key = (client[:80], route)
+        with public_rate_lock:
+            recent = [stamp for stamp in public_rate_events.get(key, []) if now - stamp < 60]
+            if len(recent) >= 20:
+                public_rate_events[key] = recent
+                return True
+            recent.append(now)
+            public_rate_events[key] = recent
+            if len(public_rate_events) > 2000:
+                for old_key in list(public_rate_events)[:500]:
+                    public_rate_events.pop(old_key, None)
+        return False
+
     def _json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -57,6 +114,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if not self._authorized():
+            self._json(401, {"error": "Unauthorized."})
+            return
         if self.path == "/messages/events":
             origin = self.headers.get("Origin", "")
             if origin and origin not in ALLOWED_ORIGINS:
@@ -70,9 +130,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
             self.end_headers()
+            public_view = self._is_public_tunnel_request()
             with message_clients_lock:
-                history = list(message_history)
-                message_clients.add(self.wfile)
+                history = list(public_message_history if public_view else message_history)
+                clients = public_message_clients if public_view else message_clients
+                clients.add(self.wfile)
             try:
                 for event in history:
                     replay_event = json.loads(event)
@@ -88,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             finally:
                 with message_clients_lock:
-                    message_clients.discard(self.wfile)
+                    clients.discard(self.wfile)
             return
         if self.path != "/health":
             self._json(404, {"error": "Not found"})
@@ -100,6 +162,9 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def do_POST(self):
+        if not self._authorized():
+            self._json(401, {"error": "Unauthorized."})
+            return
         if self.path not in {"/translate", "/messages", "/recognize"}:
             self._json(404, {"error": "Not found"})
             return
@@ -109,6 +174,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(413, {"error": "Request body must be between 1 byte and 50 KB."})
                 return
             request = json.loads(self.rfile.read(length))
+            if self._is_public_tunnel_request() and self.path in {"/translate", "/recognize"}:
+                conversation_id = str(request.get("conversationId", ""))
+                if not self._allow_public_demo_conversation(conversation_id):
+                    self._json(403, {"error": "Only configured demo conversations are available on the public site."})
+                    return
             if self.path == "/messages":
                 channel = str(request.get("channel", "")).lower()
                 chat_id = str(request.get("chatId", "")).strip()
@@ -130,6 +200,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(202, {"accepted": True, "messageId": payload["messageId"]})
                 return
             if self.path == "/recognize":
+                if self._public_rate_limited("recognize"):
+                    self._json(429, {"error": "Demo AI request limit reached. Try again in a minute."})
+                    return
                 conversation = request.get("conversation", [])
                 catalogue = request.get("products", [])
                 conversation_id = str(request.get("conversationId", ""))
@@ -156,6 +229,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, extracted)
                 return
             message = request.get("message", "")
+            if self._public_rate_limited("translate"):
+                self._json(429, {"error": "Demo AI request limit reached. Try again in a minute."})
+                return
             if not isinstance(message, str) or not message.strip():
                 self._json(400, {"error": "A non-empty message is required."})
                 return

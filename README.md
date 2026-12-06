@@ -14,13 +14,13 @@ python -m http.server 8000
 
 Then open `http://localhost:8000`. Firebase, Chart.js, Lucide, and the DM Sans/Manrope fonts load from CDNs, so the page needs an internet connection. Firestore must be enabled in the Firebase project and its security rules must permit this app's reads and writes. The application needs no build step or package installation.
 
-To enable the teammate's Slang-AI slang translator locally, start its bridge in a second PowerShell window with `./start-slang-ai.ps1`. It listens only on `127.0.0.1:8001`; the translator's `GEMINI_API_KEY` stays in `Slang-AI/.env` and is never sent to the browser. The AI page automatically checks this bridge on `localhost` or `127.0.0.1`.
+For local Slang-AI, WhatsApp, and Telegram, use `start-innovatex.ps1` after filling the local `.env` files. The bridge listens on `127.0.0.1:8001`; the Gemini API key stays in `Slang-AI/.env` and is never sent to browser code.
 
 ## Local WhatsApp and Telegram intake
 
-Run the Slang-AI bridge before starting a bot. In separate terminals, run `node whatsapp.js` from `whatsapp-bot/whatsapp-bot` and `./start-telegram.ps1` from `telegram-bot/telegram-bot`. Telegram reads its bot token from the local, ignored `.env` file there (`BOT_TOKEN=...`); never put a bot token in source code. WhatsApp may ask you to scan its login QR code. Keep the bridge, bot process, and local website running on the same computer. The bridge accepts messages from those local bot processes and streams them to the browser; it buffers the latest 500 messages in memory for a page reconnect. A bridge restart clears that temporary buffer.
+Run the Slang-AI bridge before starting a bot. The `start-innovatex.ps1` launcher starts the local website, bridge, Telegram bot, WhatsApp bot, and Cloudflare Quick Tunnel. Telegram reads its bot token from the local, ignored `.env` file (`BOT_TOKEN=...`); never put a bot token in source code. WhatsApp may ask you to scan its login QR code. Keep the computer online during the demo. The bridge streams messages to the local page and to the Vercel AI page only for explicitly allowlisted demo chat IDs; it buffers the latest 500 messages in memory for reconnects. A bridge restart clears that temporary buffer. See [README_DEPLOY.md](README_DEPLOY.md) for Vercel environment variables and tunnel setup.
 
-The browser compares the exact pair `channel + chatId` to find a customer. Platform IDs are stored as `chatId` metadata; the CRM customer keeps its own sequential `CUS###` ID. AI receives the conversation text and speaker roles to extract order details; it does not decide which customer owns a conversation. The browser saves customer, message, and recognition records to Firestore when Firestore is connected. If the site is opened from a public hosting URL, it cannot reach the loopback-only bridge; public deployment needs a hosted, authenticated backend and bot webhook/transport.
+The browser compares the exact pair `channel + chatId` to find a customer. Platform IDs are stored as `chatId` metadata; the CRM customer keeps its own sequential `CUS###` ID. AI receives the conversation text and speaker roles to extract order details; it does not decide which customer owns a conversation. The browser saves customer, message, and recognition records to Firestore when Firestore is connected. For the public Vercel AI page, a Vercel API proxy reaches this local bridge through a temporary Cloudflare Quick Tunnel; the public path only forwards configured demo chat IDs. See [README_DEPLOY.md](README_DEPLOY.md).
 
 ## Firestore data map
 
@@ -40,7 +40,7 @@ Product categories are stored as the `category` field on each product: `Beverage
 
 New records use sequential IDs based on the highest existing ID: orders `ORD###`, products `PROD###`, and customers `CUS###`. Legacy IDs are recognized when choosing the next sequence number.
 
-Incoming chat messages and AI extraction results are also stored in Firestore. Message history and saved recognition results load when the AI page opens. New bot identities add `channel`, `chatId`, `senderId`, and `userId` metadata to their app-issued customer record; the raw platform ID is never used as the Firestore customer document ID. Firestore rules must grant the application read/write access to these collections as well as the business collections. Account passwords are not written to Firestore; password management requires Firebase Authentication integration.
+Incoming chat messages and AI extraction results are also stored in Firestore. Message history and saved recognition results load when the AI page opens; the public build filters these records to its configured demo chat IDs. New bot identities add `channel`, `chatId`, `senderId`, and `userId` metadata to their app-issued customer record; the raw platform ID is never used as the Firestore customer document ID. Firestore rules must grant the application read/write access to these collections as well as the business collections. Account passwords are not written to Firestore; password management requires Firebase Authentication integration.
 
 ## Pages
 

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $runDir = Join-Path $PSScriptRoot '.run'
-foreach ($name in @('whatsapp','telegram','slang','website')) {
+foreach ($name in @('whatsapp','telegram','slang','website','tunnel')) {
     $pidFile = Join-Path $runDir "$name.pid"
     if (-not (Test-Path $pidFile)) { continue }
     $parts = (Get-Content -Raw $pidFile).Trim().Split('|')

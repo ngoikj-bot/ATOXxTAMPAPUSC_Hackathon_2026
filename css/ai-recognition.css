@@ -34,10 +34,6 @@
 .translation-loading i{width:11px;height:11px;border:2px solid #ddd4c2;border-top-color:#a47f39;border-radius:50%;animation:translate-spin .8s linear infinite}
 @keyframes translate-spin{to{transform:rotate(360deg)}}
 .chat-error{flex:none;padding:8px 10px;background:#fbefef;color:#984d4d;border-top:1px solid #f1dada;font-size:10px;line-height:1.45}
-.reply-form{display:flex;flex:none;gap:8px;padding:9px;border-top:1px solid var(--line);background:#fff}
-.reply-form input{height:35px;min-width:0;flex:1;padding:0 11px;border:1px solid #dfe2e7;border-radius:5px;outline-color:#c5a969;font-size:11px}
-.reply-form input:disabled{background:#f5f6f8}.send-button{width:36px;height:35px;display:grid;place-items:center;border:1px solid var(--navy2);border-radius:5px;background:var(--navy2);color:white;cursor:pointer}
-.send-button svg{width:15px;height:15px}.send-button:disabled{opacity:.45;cursor:not-allowed}
 .recognition-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 0 12px;border-bottom:1px solid var(--line);color:#929aa6;font-size:9px}
 .recognition-fields{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-content:start}
 .recognition-field{min-width:0;min-height:73px;padding:13px 2px;border-bottom:1px solid #eff0f2}

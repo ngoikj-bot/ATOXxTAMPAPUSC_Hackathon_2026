@@ -9,8 +9,10 @@ const bot = new Telegraf(BOT_TOKEN);
 
 async function relayMessage(payload) {
     try {
+        const headers = { 'content-type': 'application/json' };
+        if (process.env.BRIDGE_SHARED_SECRET) headers['x-bridge-token'] = process.env.BRIDGE_SHARED_SECRET.trim();
         const response = await fetch('http://127.0.0.1:8001/messages', {
-            method: 'POST', headers: { 'content-type': 'application/json' },
+            method: 'POST', headers,
             body: JSON.stringify(payload), signal: AbortSignal.timeout(10000)
         });
         if (!response.ok) throw new Error(`InnovateX bridge returned ${response.status}`);
