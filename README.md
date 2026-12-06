@@ -60,4 +60,4 @@ Navigation, responsive/collapsible sidebar, search, table filtering and sorting,
 
 `js/messageService.js` and `js/aiService.js` provide replaceable adapters; `js/orderRecognition.js` validates and stores confirmed orders through the same Firestore data layer. On a local website address, the AI page subscribes to the Slang-AI bridge, shows bot messages, and requests order extraction after each customer message. Slang translation calls the same bridge when its translate button is pressed. Instagram still requires its own messaging adapter. See [AI_INTEGRATION.md](AI_INTEGRATION.md) for the adapter contracts.
 
-The current order data model is single-product per order and does not decrement inventory on order confirmation. The adapter boundaries intentionally do not assume API URLs, socket event names, or backend JSON formats.
+The current order data model is single-product per order and does not decrement inventory on order confirmation. The adapter boundaries intentionally do not assume API URLs, socket event names, or backend JSON formats
