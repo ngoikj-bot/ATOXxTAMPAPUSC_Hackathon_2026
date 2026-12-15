@@ -1,10 +1,10 @@
 # AI Order Recognition Integration Checklist
 
-For local development, the app includes a working path: WhatsApp/Telegram bot → localhost Python bridge → browser SSE → Firestore, with extraction and translation performed by Slang-AI. The browser matches people only by exact platform plus `chatId`; the AI receives the speaker-labelled message content for analysis and does not identify the customer. The `window.INNOVATEX_INTEGRATIONS` hooks below remain available for replacing this local transport with a hosted production integration.
+For local development, the app implements this path: WhatsApp/Telegram bot → localhost Python bridge → browser SSE → Firestore, with extraction and translation performed by Slang-AI. The services still need valid credentials and must be running; implementation alone does not prove a live connection. The browser matches people only by exact platform plus `chatId`; the AI receives the speaker-labelled message content for analysis and does not identify the customer. The `window.INNOVATEX_INTEGRATIONS` hooks below remain available for replacing this local transport with a hosted production integration.
 
-## Vercel hackathon demo path
+## Local-only demo path
 
-The static site uses a Vercel API function at `/api/bridge/*` to proxy health, translation, recognition, and SSE requests to the local Python bridge through a Cloudflare Quick Tunnel. The bridge secret is held in Vercel server environment variables and local `.env` files; it is not included in browser code. Set `PUBLIC_DEMO_CHAT_IDS` identically in the bridge `.env` and Vercel build environment. Only those exact `channel:chatId` conversations are emitted on the public SSE stream, and remote translation/recognition calls require an allowlisted conversation. The public AI page filters stored Firestore chat history and recognitions to those same IDs. See `README_DEPLOY.md` for setup. Quick Tunnels are for temporary demos; a persistent deployment should replace the tunnel with a secured hosted service.
+The website, Python bridge, and bots run on the developer's computer. Start them with `start-innovatex.ps1` after setting up the local `.env` files. The GitHub repository is for project presentation and does not run the local bot or AI processes. No public tunnel is required for this local demo.
 
 ## Frontend adapter hooks
 

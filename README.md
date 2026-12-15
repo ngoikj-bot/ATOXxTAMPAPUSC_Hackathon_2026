@@ -1,63 +1,163 @@
 # InnovateX Business Suite
 
-Premium navy and champagne-gold multi-page business management frontend. Built with HTML, CSS, vanilla JavaScript, and Firebase Cloud Firestore.
+A browser based business management dashboard with inventory, customers, orders, sales reports, and AI assisted order recognition. The frontend uses HTML, CSS, and vanilla JavaScript. Firebase Firestore stores business and conversation records. Optional local services connect Telegram and WhatsApp messages to the AI page.
 
-## Run locally
+> Bot accounts, AI provider credentials, and Firebase security rules must be configured by the developer who owns those accounts. This repository does not include private credentials.
 
-For GitHub and Vercel deployment plus a one-command launcher for the local Slang-AI, WhatsApp, and Telegram processes, follow [README_DEPLOY.md](README_DEPLOY.md). The Vercel build publishes only the website frontend. The local bot processes still need this computer to be on and connected to the internet.
+## Features
 
-Open the project directory in a terminal and start any static file server, for example:
-
-```sh
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000`. Firebase, Chart.js, Lucide, and the DM Sans/Manrope fonts load from CDNs, so the page needs an internet connection. Firestore must be enabled in the Firebase project and its security rules must permit this app's reads and writes. The application needs no build step or package installation.
-
-For local Slang-AI, WhatsApp, and Telegram, use `start-innovatex.ps1` after filling the local `.env` files. The bridge listens on `127.0.0.1:8001`; the Gemini API key stays in `Slang-AI/.env` and is never sent to browser code.
-
-## Local WhatsApp and Telegram intake
-
-Run the Slang-AI bridge before starting a bot. The `start-innovatex.ps1` launcher starts the local website, bridge, Telegram bot, WhatsApp bot, and Cloudflare Quick Tunnel. Telegram reads its bot token from the local, ignored `.env` file (`BOT_TOKEN=...`); never put a bot token in source code. WhatsApp may ask you to scan its login QR code. Keep the computer online during the demo. The bridge streams messages to the local page and to the Vercel AI page only for explicitly allowlisted demo chat IDs; it buffers the latest 500 messages in memory for reconnects. A bridge restart clears that temporary buffer. See [README_DEPLOY.md](README_DEPLOY.md) for Vercel environment variables and tunnel setup.
-
-The browser compares the exact pair `channel + chatId` to find a customer. Platform IDs are stored as `chatId` metadata; the CRM customer keeps its own sequential `CUS###` ID. AI receives the conversation text and speaker roles to extract order details; it does not decide which customer owns a conversation. The browser saves customer, message, and recognition records to Firestore when Firestore is connected. For the public Vercel AI page, a Vercel API proxy reaches this local bridge through a temporary Cloudflare Quick Tunnel; the public path only forwards configured demo chat IDs. See [README_DEPLOY.md](README_DEPLOY.md).
-
-## Firestore data map
-
-- `products/{productId}` — inventory item, price, category, stock, and minimum stock
-- `customers/{customerId}` — customer contact and address fields
-- `orders/{orderId}` — order, payment, delivery, and recognition fields
-- `messages/{encodedMessageId}` — normalized WhatsApp, Telegram, or Instagram messages received from the configured messaging adapter
-- `recognitions/{encodedConversationId}` — saved extraction results for each conversation
-- `settings/company` — company profile and logo
-- `settings/profile` — user profile
-- `settings/preferences` — notification preferences
-- `settings/stock_movements` — recent inventory adjustments
-
-Sales and revenue are calculated from paid, non-cancelled orders. Product, customer, and order fields are normalized on read to accept common database names such as `productName`, `customerName`, `quantity`, and `totalAmount`. On first connection, existing browser records are copied into an empty matching Firestore collection. The header's database indicator shows whether Firebase is connected, saving, or using local browser data.
-
-Product categories are stored as the `category` field on each product: `Beverage`, `Food`, `Accessories`, or `Jewellery`. A separate Firestore `categories` collection is not used by this app.
-
-New records use sequential IDs based on the highest existing ID: orders `ORD###`, products `PROD###`, and customers `CUS###`. Legacy IDs are recognized when choosing the next sequence number.
-
-Incoming chat messages and AI extraction results are also stored in Firestore. Message history and saved recognition results load when the AI page opens; the public build filters these records to its configured demo chat IDs. New bot identities add `channel`, `chatId`, `senderId`, and `userId` metadata to their app-issued customer record; the raw platform ID is never used as the Firestore customer document ID. Firestore rules must grant the application read/write access to these collections as well as the business collections. Account passwords are not written to Firestore; password management requires Firebase Authentication integration.
+- Business dashboard and sales analytics
+- Customer, order, and inventory management
+- Printable invoices and reports; CSV sales export
+- Firestore persistence with browser storage fallback
+- AI order extraction and slang translation
+- Local Telegram and WhatsApp message intake through a Python bridge
+- GitHub repository presentation for the project demo; integrated bot and AI features run locally
 
 ## Pages
 
-- `index.html` — Business dashboard
-- `ai-recognition.html` — WhatsApp, Telegram, and Instagram conversation filters with AI order recognition
-- `orders.html` — Order management and invoice printing
-- `inventory.html` — Product inventory and stock adjustment
-- `sales.html` — Sales analytics, CSV export, and print report
-- `customers.html` — Customer directory and purchase history
-- `settings.html` — Company, preferences, profile, and password settings
+| Page | File | Purpose |
+| --- | --- | --- |
+| Dashboard | `index.html` | Business overview |
+| AI recognition | `ai-recognition.html` | Conversations, translation, and order extraction |
+| Orders | `orders.html` | Order management and invoice printing |
+| Inventory | `inventory.html` | Product inventory and stock adjustments |
+| Sales | `sales.html` | Sales analytics, CSV export, and print report |
+| Customers | `customers.html` | Customer directory and purchase history |
+| Settings | `settings.html` | Company profile, preferences, and user settings |
 
-## Frontend functions
+## Requirements
 
-Navigation, responsive/collapsible sidebar, search, table filtering and sorting, order/product/customer create and edit flows, delete confirmations, status updates, stock restocking, Firestore persistence with local fallback, chart range controls, CSV export, printable HTML invoice/report downloads, notification and profile menus, and toast feedback are implemented.
+- For the website only: a modern browser and an internet connection for Firebase and CDN assets.
+- For the full local demo: Node.js 20 or newer, Python 3.10 or newer, internet access, and authorization for the Telegram, WhatsApp, and Gemini accounts used by the demo.
 
-## AI recognition integration boundary
+## Step-by-step: run the website, AI, and bots locally
 
-`js/messageService.js` and `js/aiService.js` provide replaceable adapters; `js/orderRecognition.js` validates and stores confirmed orders through the same Firestore data layer. On a local website address, the AI page subscribes to the Slang-AI bridge, shows bot messages, and requests order extraction after each customer message. Slang translation calls the same bridge when its translate button is pressed. Instagram still requires its own messaging adapter. See [AI_INTEGRATION.md](AI_INTEGRATION.md) for the adapter contracts.
+Run these steps in PowerShell from the repository root (the folder containing this `README.md`). The website can run by itself, but the AI page needs the Python bridge, and incoming Telegram/WhatsApp messages need their bot processes too.
 
-The current order data model is single-product per order and does not decrement inventory on order confirmation. The adapter boundaries intentionally do not assume API URLs, socket event names, or backend JSON formats.
+### 1. Install prerequisites
+
+- Install Node.js 20 or newer.
+- Install Python 3.10 or newer.
+- Make sure this computer can access the internet.
+- For WhatsApp, have the account owner available to scan the login QR code.
+
+### 2. Create the local environment files
+
+Create each file only if it does not already exist; these files hold private credentials and must not be uploaded to GitHub:
+
+```powershell
+if (-not (Test-Path .\bot-and-ai\Slang-AI\.env)) { Copy-Item .\bot-and-ai\Slang-AI\.env.example .\bot-and-ai\Slang-AI\.env }
+if (-not (Test-Path .\bot-and-ai\telegram-bot\.env)) { Copy-Item .\bot-and-ai\telegram-bot\.env.example .\bot-and-ai\telegram-bot\.env }
+if (-not (Test-Path .\bot-and-ai\whatsapp-bot\.env)) { Copy-Item .\bot-and-ai\whatsapp-bot\.env.example .\bot-and-ai\whatsapp-bot\.env }
+```
+
+### 3. Fill in the credentials
+
+Open the three `.env` files using a local text editor. Enter the values supplied by the account owners:
+
+- `bot-and-ai/Slang-AI/.env`: set `GEMINI_API_KEY` and a long random `BRIDGE_SHARED_SECRET` (at least 32 characters).
+- `bot-and-ai/telegram-bot/.env`: set `BOT_TOKEN` and the exact same `BRIDGE_SHARED_SECRET`.
+- `bot-and-ai/whatsapp-bot/.env`: set the exact same `BRIDGE_SHARED_SECRET`. `CHROME_PATH` is optional; leave it blank to use Puppeteer's configured browser.
+
+Keep `PUBLIC_DEMO_CHAT_IDS` empty for local-only use. Never paste credentials in source files, GitHub, or chat.
+
+### 4. Start the full local stack
+
+From the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-innovatex.ps1
+```
+
+The launcher checks credentials, installs missing Node dependencies, prepares/updates the Python environment, then starts:
+
+- Website: `http://127.0.0.1:8000`
+- Slang-AI bridge: `http://127.0.0.1:8001`
+- Telegram bot polling
+- WhatsApp bot client
+
+The launcher opens the local website. If WhatsApp displays a QR code, scan it from the WhatsApp account and wait for the log message `WhatsApp client is ready and connected!`. Confirm Telegram logs successful authentication and long polling. Leave PowerShell and the computer running while using the bots.
+
+### 5. Verify each connection
+
+Open `http://127.0.0.1:8001/health` in a browser. The bridge should respond and report `translatorReady: true`. Then open `http://127.0.0.1:8000/ai-recognition.html` and check the AI status. Send a harmless test message from each bot account and confirm each appears in the correct channel. Try translation and order recognition with test text. A configured key or a running process alone does not prove that the external account is connected; verify with a real message.
+
+### 6. Stop the local stack
+
+From the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\stop-innovatex.ps1
+```
+
+This stops processes managed by the launcher. WhatsApp's saved browser login remains local so the next run can reuse it; do not upload `.wwebjs_auth` or `.wwebjs_cache`.
+
+### Run only the website
+
+If you only need the dashboard and do not need bots or AI, run:
+
+```powershell
+python -m http.server 8000
+```
+
+Open `http://localhost:8000`. Firebase, Chart.js, Lucide, and fonts load from external services, so the browser needs internet access. Stop this server with `Ctrl+C`.
+
+### Individual project guides
+
+- [`bot-and-ai/Slang-AI/README.md`](bot-and-ai/Slang-AI/README.md)
+- [`bot-and-ai/telegram-bot/README.md`](bot-and-ai/telegram-bot/README.md)
+- [`bot-and-ai/whatsapp-bot/README.md`](bot-and-ai/whatsapp-bot/README.md)
+- [`bot-and-ai/README.md`](bot-and-ai/README.md)
+- [`AI_INTEGRATION.md`](AI_INTEGRATION.md) for frontend message and AI data contracts
+
+The responsible developer for each external service must create their own local `.env`, supply credentials privately, and verify a real connection. Never commit `.env` files, API keys, bot tokens, Firebase service-account credentials, or WhatsApp session directories.
+
+## GitHub demo
+
+The website is the visual demo for the GitHub project. Developers who need to demonstrate the complete workflow should run the website, AI bridge, and bots locally using the steps above. GitHub does not run the local bot processes; they need to be started on the developer's computer. Do not publish `.env` files or account credentials in the repository.
+
+## Architecture
+
+```text
+Telegram bot ─┐
+              ├─ POST /messages ─> Python bridge (127.0.0.1:8001)
+WhatsApp bot ─┘                         │
+                                       ├─ Server-Sent Events ─> Browser AI page
+                                       ├─ /translate ─> Gemini API
+                                       └─ /recognize ─> Gemini API
+```
+
+The local website runs on port `8000`; the bridge defaults to port `8001`. Bot credentials and Gemini credentials belong in local ignored environment files. The bridge secret must be shared only among the local bridge and authorized clients.
+
+### Message and customer identity
+
+The app matches a person using the exact pair `channel + chatId`. Platform IDs are metadata; app issued customer records retain sequential `CUS###` IDs. AI receives conversation text and speaker roles to extract order details; it does not determine who owns the conversation. Instagram is represented in the frontend contract but has no bot adapter in this repository.
+
+## Firestore data
+
+| Collection/document | Contents |
+| --- | --- |
+| `products/{productId}` | Inventory, price, category, stock, and minimum stock |
+| `customers/{customerId}` | Customer contact and address information |
+| `orders/{orderId}` | Order, payment, delivery, and recognition fields |
+| `messages/{encodedMessageId}` | Normalized messaging records |
+| `recognitions/{encodedConversationId}` | Extraction results by conversation |
+| `settings/company` | Company profile and logo |
+| `settings/profile` | User profile |
+| `settings/preferences` | Notification preferences |
+| `settings/stock_movements` | Recent inventory adjustments |
+
+On first connection, existing browser records may be copied into an empty matching Firestore collection. The Firebase web configuration in `js/firebase.js` is client-side configuration, not an authorization boundary. Configure Firebase Authentication and restrictive Firestore Security Rules before using real business or customer data. Never add Firebase Admin/service-account credentials to browser code.
+
+The current order model supports one product per order. Confirming an AI recognition does not decrement inventory. The extracted payment method is stored separately; payment status remains unpaid/pending until updated through order management.
+
+## Connection status
+
+Configuration values being present does not prove a service is connected. Check the live bridge health endpoint, bot authentication output, and a real test message before presenting the integration as working. The AI page reports connection states based on observed service responses.
+
+Connection review performed on 2026-12-15: the local website and AI bridge were not responding at the time of review, so live end-to-end connectivity was not verified. No external account or backend credentials were changed as part of the review.
+
+## Repository safety
+
+`.gitignore` excludes local environment files, Python virtual environments, Node dependencies, WhatsApp authentication/cache data, local logs, and build output. Before publishing, confirm no real credentials or customer conversations are staged. If a secret was exposed, revoke or rotate it with the provider.

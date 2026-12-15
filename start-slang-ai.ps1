@@ -1,11 +1,18 @@
 $ErrorActionPreference = 'Stop'
-$serviceDir = Join-Path $PSScriptRoot 'Slang-AI'
-$python = Join-Path $serviceDir '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $python)) { $python = Join-Path $serviceDir '.venv313\Scripts\python.exe' }
+$serviceDir = Join-Path $PSScriptRoot 'bot-and-ai\Slang-AI'
+$python = $null
+foreach ($candidate in @(
+    (Join-Path $serviceDir '.venv\Scripts\python.exe'),
+    (Join-Path $serviceDir '.venv313\Scripts\python.exe')
+)) {
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    & $candidate -c 'from dotenv import load_dotenv; from google import genai' *> $null
+    if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
+}
 $healthUrl = 'http://127.0.0.1:8001/health'
 
-if (-not (Test-Path -LiteralPath $python)) {
-    throw 'Slang-AI dependencies are missing. Run: python -m pip install -r "Slang-AI\requirements.txt"'
+if (-not $python) {
+    throw 'No usable Slang-AI Python environment was found. Run: python -m pip install -r "bot-and-ai\Slang-AI\requirements.txt"'
 }
 
 try {
@@ -29,4 +36,4 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
     } catch {}
 }
 
-throw 'Slang-AI did not start. Check that the GEMINI_API_KEY is set in Slang-AI\.env.'
+throw 'Slang-AI did not start. Check that the GEMINI_API_KEY is set in bot-and-ai\Slang-AI\.env.'

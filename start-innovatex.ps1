@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$slangDir = Join-Path $root 'Slang-AI'
-$telegramDir = Join-Path $root 'telegram-bot\telegram-bot'
-$whatsappDir = Join-Path $root 'whatsapp-bot\whatsapp-bot'
+$slangDir = Join-Path $root 'bot-and-ai\Slang-AI'
+$telegramDir = Join-Path $root 'bot-and-ai\telegram-bot'
+$whatsappDir = Join-Path $root 'bot-and-ai\whatsapp-bot'
 $runDir = Join-Path $root '.run'
 
 $node = Get-Command node -ErrorAction SilentlyContinue
@@ -17,16 +17,32 @@ if ([int]$nodeVersion -lt 20) { throw 'Node.js 20 or newer is required for the T
 
 $geminiEnv = Join-Path $slangDir '.env'
 $telegramEnv = Join-Path $telegramDir '.env'
-if (-not (Test-Path $geminiEnv)) { throw 'Create Slang-AI\.env from Slang-AI\.env.example and add GEMINI_API_KEY.' }
-if (-not (Select-String -Path $geminiEnv -Pattern '^\s*GEMINI_API_KEY\s*=\s*[^\s#]+' -Quiet)) { throw 'GEMINI_API_KEY is missing in Slang-AI\.env.' }
-if (-not (Test-Path $telegramEnv)) { throw 'Create telegram-bot\telegram-bot\.env from .env.example and add BOT_TOKEN.' }
-if (-not (Select-String -Path $telegramEnv -Pattern '^\s*BOT_TOKEN\s*=\s*[^\s#]+' -Quiet)) { throw 'BOT_TOKEN is missing in telegram-bot\telegram-bot\.env.' }
+if (-not (Test-Path $geminiEnv)) { throw 'Create bot-and-ai\Slang-AI\.env from .env.example and add GEMINI_API_KEY.' }
+if (-not (Select-String -Path $geminiEnv -Pattern '^\s*GEMINI_API_KEY\s*=\s*[^\s#]+' -Quiet)) { throw 'GEMINI_API_KEY is missing in bot-and-ai\Slang-AI\.env.' }
+if (-not (Test-Path $telegramEnv)) { throw 'Create bot-and-ai\telegram-bot\.env from .env.example and add BOT_TOKEN.' }
+if (-not (Select-String -Path $telegramEnv -Pattern '^\s*BOT_TOKEN\s*=\s*[^\s#]+' -Quiet)) { throw 'BOT_TOKEN is missing in bot-and-ai\telegram-bot\.env.' }
 $whatsappEnv = Join-Path $whatsappDir '.env'
 if (-not (Test-Path $whatsappEnv)) { Copy-Item (Join-Path $whatsappDir '.env.example') $whatsappEnv }
 function Get-DotEnvValue([string]$file, [string]$key) {
     $line = Select-String -Path $file -Pattern "^\s*$([regex]::Escape($key))\s*=" | Select-Object -First 1
     if (-not $line) { return '' }
     return (($line.Line -split '=',2)[1]).Trim().Trim('"').Trim("'")
+}
+$chromePath = Get-DotEnvValue $whatsappEnv 'CHROME_PATH'
+if (-not $chromePath) {
+    foreach ($candidate in @(
+        (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')
+    )) {
+        if (Test-Path -LiteralPath $candidate) { $chromePath = $candidate; break }
+    }
+    if ($chromePath) {
+        $lines = @(Get-Content -LiteralPath $whatsappEnv)
+        if ($lines | Where-Object { $_ -match '^\s*CHROME_PATH\s*=' }) {
+            $lines = $lines | ForEach-Object { if ($_ -match '^\s*CHROME_PATH\s*=') { "CHROME_PATH=$chromePath" } else { $_ } }
+        } else { $lines += "CHROME_PATH=$chromePath" }
+        Set-Content -LiteralPath $whatsappEnv -Value $lines -Encoding utf8
+    }
 }
 $bridgeSecret = Get-DotEnvValue $geminiEnv 'BRIDGE_SHARED_SECRET'
 if ($bridgeSecret.Length -lt 32 -or $bridgeSecret -like 'replace_with_*') { throw 'Set a random BRIDGE_SHARED_SECRET (at least 32 characters) in all three local .env files. Do not share it publicly.' }
@@ -57,8 +73,17 @@ foreach ($botDir in @($telegramDir, $whatsappDir)) {
     }
 }
 
-$venvPython = Join-Path $slangDir '.venv\Scripts\python.exe'
-if (-not (Test-Path $venvPython)) {
+$venvPython = $null
+foreach ($candidate in @(
+    (Join-Path $slangDir '.venv\Scripts\python.exe'),
+    (Join-Path $slangDir '.venv313\Scripts\python.exe')
+)) {
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    & $candidate -c 'from dotenv import load_dotenv; from google import genai' *> $null
+    if ($LASTEXITCODE -eq 0) { $venvPython = $candidate; break }
+}
+if (-not $venvPython) {
+    $venvPython = Join-Path $slangDir '.venv\Scripts\python.exe'
     Push-Location $slangDir
     try {
         if ($pythonLauncher.Name -eq 'py.exe') { & $pythonLauncher.Source -3 -m venv .venv }
@@ -92,11 +117,11 @@ if (-not $siteRunning) {
 }
 
 if (-not (Get-ManagedProcess 'telegram')) {
-    $telegram = Start-Process -FilePath $node.Source -ArgumentList @('--env-file=.env','telegram.js') -WorkingDirectory $telegramDir -PassThru
+    $telegram = Start-Process -FilePath $node.Source -ArgumentList @('--env-file=.env','telegram.js') -WorkingDirectory $telegramDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir 'telegram.out.log') -RedirectStandardError (Join-Path $runDir 'telegram.err.log') -PassThru
     Save-ManagedProcess 'telegram' $telegram
 }
 if (-not (Get-ManagedProcess 'whatsapp')) {
-    $whatsapp = Start-Process -FilePath $node.Source -ArgumentList @('--env-file=.env','whatsapp.js') -WorkingDirectory $whatsappDir -PassThru
+    $whatsapp = Start-Process -FilePath $node.Source -ArgumentList @('--env-file=.env','whatsapp.js') -WorkingDirectory $whatsappDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir 'whatsapp.out.log') -RedirectStandardError (Join-Path $runDir 'whatsapp.err.log') -PassThru
     Save-ManagedProcess 'whatsapp' $whatsapp
 }
 
@@ -104,24 +129,5 @@ Start-Process 'http://127.0.0.1:8000'
 Write-Host 'InnovateX local site: http://127.0.0.1:8000'
 Write-Host 'Slang-AI bridge:      http://127.0.0.1:8001'
 Write-Host 'Telegram and WhatsApp started in separate console windows. Scan the WhatsApp QR if requested.'
-if (Get-Command cloudflared -ErrorAction SilentlyContinue) {
-    $outLog = Join-Path $runDir 'cloudflared-out.log'
-    $errLog = Join-Path $runDir 'cloudflared-error.log'
-    if (-not (Get-ManagedProcess 'tunnel')) {
-        $tunnel = Start-Process -FilePath (Get-Command cloudflared).Source -ArgumentList @('tunnel','--url','http://127.0.0.1:8001','--no-autoupdate') -WindowStyle Hidden -PassThru -RedirectStandardOutput $outLog -RedirectStandardError $errLog
-        Save-ManagedProcess 'tunnel' $tunnel
-        Start-Sleep -Seconds 1
-    }
-    $tunnelUrl = ''
-    for ($i = 0; $i -lt 40; $i++) {
-        $logText = (Get-Content $outLog,$errLog -Raw -ErrorAction SilentlyContinue) -join "`n"
-        if ($logText -match 'https://[a-z0-9-]+\.trycloudflare\.com') { $tunnelUrl = $Matches[0]; break }
-        Start-Sleep -Milliseconds 500
-    }
-    if ($tunnelUrl) { Write-Host "Public AI bridge tunnel: $tunnelUrl" }
-    else { Write-Host 'Cloudflare tunnel started; if its URL did not appear yet, inspect .run\cloudflared-error.log.' }
-} else {
-    Write-Host 'For the Vercel AI page, install cloudflared with: winget install --id Cloudflare.cloudflared'
-}
-Write-Host 'Set the Vercel environment variables described in README_DEPLOY.md, then redeploy.'
+Write-Host 'Local mode only; no public tunnel was started.'
 Write-Host 'Keep this computer on and online while you need the local bots to receive messages.'
