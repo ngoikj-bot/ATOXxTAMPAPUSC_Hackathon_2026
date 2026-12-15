@@ -1,8 +1,9 @@
 # InnovateX Business Suite
+A business management dashboard powered by **Slang-AI**, which translates Malaysian slang and extracts order details from customer conversations. The AI helps businesses identify customer information, products, quantities, delivery dates, payment methods, and prices from WhatsApp and Telegram messages.
 
-A browser based business management dashboard with inventory, customers, orders, sales reports, and AI assisted order recognition. The frontend uses HTML, CSS, and vanilla JavaScript. Firebase Firestore stores business and conversation records. Optional local services connect Telegram and WhatsApp messages to the AI page.
+The app also includes inventory, customer, order, and sales management. Built with HTML, CSS, vanilla JavaScript, and Firebase Firestore; Slang-AI and bot services run locally.
 
-> Bot accounts, AI provider credentials, and Firebase security rules must be configured by the developer who owns those accounts. This repository does not include private credentials.
+> Bot accounts, Gemini API credentials, and Firebase security rules must be configured by the developer who owns those accounts. This repository does not include private credentials.
 
 ## Features
 
